@@ -28,6 +28,7 @@ description: "Build, deploy, and update a Google Apps Script web app where parti
 - `scripts/check.mjs` — 배포 전 설정 점검 + 샘플 결과 파일 파싱 미리 보기.
 - `references/config-examples.md` — 상황별 설정 예시(기본, AI 질문지 4단계, 표지 검사, 필수 항목 검사, PDF 과제).
 - `references/deploy-and-test.md` — 설치 3가지(손, clasp, AI 에이전트), 테스트 체크리스트, 운영 중 수정 규칙, 알려진 함정.
+- `references/external-site-connection.md` — 외부 사이트(ChatGPT로 만든 사이트 등)로 넘기는 단계: 서명 링크 규격, 사이트 쪽 검증, ChatGPT 사이트에 보낼 요청문, 바꿀 때 같이 바꿀 곳.
 
 ## 진행 순서
 
@@ -37,6 +38,8 @@ description: "Build, deploy, and update a Google Apps Script web app where parti
      - 현장 교육은 `none`을 권한다. 형식 검사는 참가자를 막아 진행이 멈추는 일이 잦다.
    - 결과 파일에 고정 표지(`[○○ 결과]`)·필수 항목·줄글 섹션·부록이 있는지 → `marker`, `requiredItems`, `PARSE.FREE_TEXT_SECTIONS`, `PARSE.STOP_AT`
    - 화면 문구: 제목, 브랜드, 파일을 부르는 말(질문지/과제), 문의 대상
+   - (선택) 접속 기간 `CONFIG.ACCESS`: 여는 시각·닫는 시각·강사 미리보기 키. 시간대(+09:00)를 꼭 붙인다.
+   - (선택) 외부 사이트 단계 `kind: 'handoff'`: 넘길 앞 단계(`packFrom`), 참고 이미지 고르기(`gallery`), 사이트 주소. 비밀키는 코드에 쓰지 않고 `setupHandoffSecret()`으로 스크립트 속성에 만든다. 사이트 쪽 작업은 `references/external-site-connection.md`.
    - 배포할 Google 계정, 참가자 제한 여부(시트 `참가자명단` 탭으로 운영)
    - 날짜 폴더 뒤에 붙일 이름(`ROOT_FOLDER_NAME`, 예: `KOTRA 3일과정 질문지 웹앱`). 상위 폴더는 위 폴더 규칙을 따른다.
 2. **작업 폴더에 `assets/` 3개 복사 → `CONFIG`/`STEPS` 수정.** `key`는 영문, `short`는 시트 열 이름이 되므로 짧고 겹치지 않게.
@@ -58,3 +61,4 @@ description: "Build, deploy, and update a Google Apps Script web app where parti
 - 배포 파일(질문지 등)의 저작권·라이선스를 확인한다. 공개 저장소에 올릴 때 남의 질문지 원문은 넣지 않는다.
 - 실제 참가자 데이터가 있는 시트를 테스트 중에 통째로 지우지 않는다.
 - 공유 링크 외부 공개(액세스: 모든 사용자)는 배포 전에 사용자에게 확인받는다.
+- 외부 사이트 비밀키, 미리보기 키, 실제 사이트 주소·Drive ID는 공개 저장소·채팅·문서에 남기지 않는다. 비밀키는 스크립트 속성과 사이트 환경 변수에만 둔다.
