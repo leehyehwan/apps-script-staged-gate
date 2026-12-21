@@ -71,6 +71,34 @@
     .modal.show { display: flex; }
     .modal .card { width: 100%; max-width: 680px; margin: 0; }
     .modal textarea { min-height: 300px; }
+    .bpick { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 14px; background: #fafbff; }
+    .bpick h3 { margin: 0 0 4px; font-size: 15px; }
+    .bchosen { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .bchip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+    .bchip b { color: var(--brand); }
+    .bmodal { position: fixed; inset: 0; background: #fff; z-index: 26; display: none; flex-direction: column; }
+    .bmodal.show { display: flex; }
+    .bm-head { flex: none; padding: 14px 18px 8px; border-bottom: 1px solid var(--line); }
+    .bm-head h2 { margin: 0; font-size: 18px; }
+    .btabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .btab { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+    .btab.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .bgrid { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: max-content; gap: 14px; align-content: start; }
+    .bcard { position: relative; align-self: start; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; cursor: pointer; }
+    .bcard img { width: 100%; height: 190px; display: block; object-fit: cover; object-position: top; background: #f2f4f7; }
+    .bcard .meta { padding: 8px 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .bcard .meta b { color: var(--ink); font-size: 13px; }
+    .bcard.sel { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .bcard .rank { position: absolute; top: 8px; left: 8px; background: var(--brand); color: #fff; border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: 13px; }
+    .bcard .zoom { flex: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-size: 12px; color: var(--brand); }
+    .bm-foot { flex: none; border-top: 1px solid var(--line); padding: 12px 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .bslot { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed #c5cbe0; border-radius: 10px; padding: 6px 10px; font-size: 13px; min-width: 120px; }
+    .bslot.on { border-style: solid; border-color: var(--brand); }
+    .bslot button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; }
+    .bzoom { position: fixed; inset: 0; background: rgba(16,24,40,.8); z-index: 27; display: none; align-items: center; justify-content: center; padding: 20px; }
+    .bzoom.show { display: flex; }
+    .bzoom img { max-width: 100%; max-height: 90vh; border-radius: 8px; background: #fff; }
+    .preview { color: var(--warn, #b54708); font-weight: 700; font-size: 13px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -106,6 +134,25 @@
     <div id="steps"></div>
   </section>
 </div>
+
+<!-- 참고 이미지 고르기 (handoff 단계 gallery: true) -->
+<div class="bmodal" id="gModal">
+  <div class="bm-head">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="gTitle"></h2>
+      <button class="btn ghost small" type="button" id="gClose">닫기</button>
+    </div>
+    <div class="hint">누르는 순서대로 1·2·3순위가 돼요. 다시 누르면 빠져요.</div>
+    <div class="btabs" id="gTabs"></div>
+  </div>
+  <div class="bgrid" id="gGrid"></div>
+  <div class="bm-foot">
+    <div id="gSlots" class="row"></div>
+    <span style="flex:1"></span>
+    <button class="btn" type="button" id="gSave">선택 완료</button>
+  </div>
+</div>
+<div class="bzoom" id="gZoom"><img id="gZoomImg" alt=""></div>
 
 <div id="busy"><div class="spin"></div></div>
 <div id="toast"></div>
@@ -179,6 +226,7 @@
     $('whoEmail').textContent = state.email;
     $('whoCompany').textContent = state.company ? '· ' + state.company + (state.name ? ' ' + state.name : '') : '';
     const doneCount = state.steps.filter(s => s.done).length;
+    $('bar').style.gridTemplateColumns = 'repeat(' + STEPS.length + ', 1fr)';
     $('bar').innerHTML = state.steps.map(s => '<span class="' + (s.done ? 'ok' : (s.unlocked ? 'on' : '')) + '"></span>').join('');
     $('barText').textContent = state.finished ? '모든 단계를 마쳤어요.' : STEPS.length + '단계 중 ' + doneCount + '단계 완료';
 
@@ -203,7 +251,9 @@
 
     let body = '';
     if (!s.unlocked) {
-      body = '<p class="hint" style="margin:10px 0 0">' + esc(prev.title) + ' 결과를 업로드하면 열려요.</p>';
+      body = '<p class="hint" style="margin:10px 0 0">' + esc(prev.title) + (prev.kind === 'handoff' ? '에서 [' + esc(prev.toolName) + ' 열기]를 누르면 열려요.' : ' 결과를 업로드하면 열려요.') + '</p>';
+    } else if (cfg.kind === 'handoff') {
+      body = handoffBody(cfg, s);
     } else {
       const how = [];
       how.push('아래 버튼으로 ' + esc(CFG.itemNoun) + '를 내려받아요.');
@@ -253,6 +303,11 @@
 
   function bindStepEvents() {
     document.querySelectorAll('[data-dl]').forEach(b => b.addEventListener('click', () => download(b.dataset.dl)));
+    document.querySelectorAll('[data-gopen]').forEach(b => b.addEventListener('click', () => openGallery(b.dataset.gopen)));
+    document.querySelectorAll('[data-gdl]').forEach(b => b.addEventListener('click', () => downloadChosen(b.dataset.gdl)));
+    document.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', () => getPack(b.dataset.pack)));
+    document.querySelectorAll('[data-myfile]').forEach(b => b.addEventListener('click', () => getMyFile(b.dataset.myfile)));
+    document.querySelectorAll('[data-handoff]').forEach(b => b.addEventListener('click', () => openHandoff(b.dataset.handoff)));
     document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => openCopy(b.dataset.copy)));
     document.querySelectorAll('[data-up]').forEach(b => b.addEventListener('click', () => upload(b.dataset.up)));
     document.querySelectorAll('[data-reopen]').forEach(b => b.addEventListener('click', () => { reopen[b.dataset.reopen] = true; render(); }));
@@ -274,6 +329,161 @@
         if (f) pickFile(key, f);
       });
     });
+  }
+
+  /* ───── 외부 도구 단계 ───── */
+  const handoffUrl = {};   // key -> 마지막으로 받은 입장 링크 (새 창이 막혔을 때)
+  function handoffBody(cfg, s) {
+    const tool = esc(cfg.toolName);
+    const packs = cfg.packTitles.map(esc).join(', ');
+    const has = !cfg.gallery || (s.chosen && s.chosen.length);
+    let n = 0;
+    let how = '<ol class="how">';
+    if (cfg.gallery) how += '<li><b>' + esc(CFG.galleryNoun) + ' 고르기</b>: 마음에 드는 것을 1~' + CFG.galleryMax + '순위로 골라요.</li>';
+    if (packs || cfg.gallery) how += '<li><b>자료 ZIP 받기</b>: ' + [packs, cfg.gallery ? '고른 ' + esc(CFG.galleryNoun) : ''].filter(Boolean).join(', ') + '을(를) ZIP 하나로 받아요.</li>';
+    how += '<li><b>' + tool + ' 열기</b>: 새 창에서 열려요. 받은 자료를 올려서 진행해요.</li></ol>';
+    let h = how;
+    if (cfg.gallery) {
+      h += '<div class="bpick"><h3>' + (++n) + '. ' + esc(CFG.galleryNoun) + ' 고르기</h3>';
+      if (s.chosen && s.chosen.length) {
+        h += '<div class="bchosen">' + s.chosen.map((id, i) => '<span class="bchip"><b>' + (i + 1) + '순위</b> ' + esc(id) + '</span>').join('') + '</div>' +
+          '<div class="row"><button class="btn ghost small" type="button" data-gdl="' + cfg.key + '">고른 이미지 다시 받기</button>' +
+          '<button class="linkish" type="button" data-gopen="' + cfg.key + '">다시 고르기</button></div>';
+      } else {
+        h += '<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-gopen="' + cfg.key + '">' + esc(CFG.galleryNoun) + ' 고르기</button></div>';
+      }
+      h += '</div>';
+    }
+    if (packs || cfg.gallery) {
+      h += '<div class="bpick"><h3>' + (++n) + '. ' + tool + '에 올릴 자료 받기</h3>' +
+        '<div class="hint">ZIP이 안 열리면 파일을 하나씩 받아 함께 올려도 돼요.</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-pack="' + cfg.key + '"' + (has ? '' : ' disabled') + '>자료 ZIP 받기</button>' +
+        STEPS.filter(x => cfg.packTitles.indexOf(x.title) >= 0).map(x => '<button class="btn ghost small" type="button" data-myfile="' + x.key + '">' + esc(x.title) + ' 결과만</button>').join('') +
+        '</div></div>';
+    }
+    h += '<div class="bpick"><h3>' + (++n) + '. ' + tool + ' 열기</h3>' +
+      '<div class="hint">' + tool + '는 이 버튼으로만 들어갈 수 있어요. 버튼을 누르면 ' + CFG.linkMinutes + '분 동안 쓸 수 있는 입장 링크가 열리고, 한 번 들어가면 같은 브라우저에서 ' + (CFG.closeText ? esc(CFG.closeText) + '까지' : '한동안') + ' 다시 쓸 수 있어요.</div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn" type="button" data-handoff="' + cfg.key + '"' + (has ? '' : ' disabled') + '>' + tool + ' 열기</button>' +
+      (s.enteredAt ? '<span class="hint">처음 연 시각 ' + esc(s.enteredAt) + '</span>' : '') +
+      (has ? '' : '<span class="hint">' + esc(CFG.galleryNoun) + '를 먼저 골라 주세요.</span>') + '</div>' +
+      (handoffUrl[cfg.key] ? '<div class="hint" style="margin-top:8px">새 창이 안 열렸다면 <a href="' + esc(handoffUrl[cfg.key]) + '" target="_blank" rel="noopener">여기를 눌러 ' + tool + ' 열기</a></div>' : '') +
+      '</div>';
+    return h;
+  }
+  async function openHandoff(key) {
+    const cfg = STEPS.filter(s => s.key === key)[0];
+    const w = window.open('about:blank', '_blank');
+    busy(true);
+    try {
+      const r = await call('openHandoff', state.email, key);
+      handoffUrl[key] = r.url;
+      state = r.state;
+      if (w && !w.closed) { try { w.location.href = r.url; } catch (e) { /* 아래 링크로 */ } }
+      render();
+      const next = STEPS[cfg.no];
+      toast((w ? cfg.toolName + '를 새 창에서 열었어요.' : '아래 링크를 눌러 ' + cfg.toolName + '를 열어 주세요.') + (next ? ' ' + next.title + '도 열렸어요.' : ''));
+    } catch (e) {
+      if (w) try { w.close(); } catch (x) {}
+      toast(errMsg(e), true);
+    } finally { busy(false); }
+  }
+  async function getPack(key) {
+    busy(true);
+    try {
+      const r = await call('getHandoffPack', state.email, key);
+      saveAs(r.name, r.base64, 'application/zip');
+      toast(r.name + ' 다운로드를 시작했어요. (' + r.files.length + '개 파일)');
+    } catch (e) { toast(errMsg(e), true); } finally { busy(false); }
+  }
+  async function getMyFile(key) {
+    busy(true);
+    try {
+      const r = await call('getMyFile', state.email, key);
+      saveAs(r.name, r.base64, r.mimeType);
+      toast(r.name + ' 다운로드를 시작했어요.');
+    } catch (e) { toast(errMsg(e), true); } finally { busy(false); }
+  }
+
+  /* ───── 참고 이미지 고르기 ───── */
+  let gKey = '', gList = {}, gPick = [], gTab = '전체';
+  const gZoomCache = {};
+  const stepState = key => state.steps.filter(x => x.key === key)[0] || {};
+  async function openGallery(key) {
+    busy(true);
+    try {
+      gKey = key;
+      if (!gList[key]) { const r = await call('listGallery', state.email, key); gList[key] = r.items; gPick = r.chosen.slice(); }
+      else gPick = (stepState(key).chosen || []).slice();
+      gTab = '전체';
+      $('gTitle').textContent = CFG.galleryNoun + ' 고르기 (1~' + CFG.galleryMax + '순위)';
+      renderGallery();
+      $('gModal').classList.add('show');
+    } catch (e) { toast(errMsg(e), true); } finally { busy(false); }
+  }
+  function renderGallery() {
+    const list = gList[gKey] || [];
+    const cats = {};
+    list.forEach(g => g.cats.forEach(c => { cats[c] = (cats[c] || 0) + 1; }));
+    const tabs = ['전체'].concat(Object.keys(cats));
+    $('gTabs').innerHTML = tabs.map(t => '<button type="button" class="btab' + (t === gTab ? ' on' : '') + '" data-gtab="' + esc(t) + '">' + esc(t) + ' ' + (t === '전체' ? list.length : cats[t]) + '</button>').join('');
+    $('gGrid').innerHTML = list.filter(g => gTab === '전체' || g.cats.indexOf(gTab) >= 0).map(g => {
+      const r = gPick.indexOf(g.id);
+      return '<div class="bcard' + (r >= 0 ? ' sel' : '') + '" data-gid="' + esc(g.id) + '">' +
+        (g.thumb ? '<img src="' + g.thumb + '" alt="' + esc(g.id) + '" loading="lazy">' : '<img alt="">') +
+        (r >= 0 ? '<span class="rank">' + (r + 1) + '순위</span>' : '') +
+        '<div class="meta"><div><b>' + esc(g.id) + '</b>' + (g.name ? ' ' + esc(g.name) : '') + (g.cats.length ? ' · ' + esc(g.cats.join(', ')) : '') +
+        (g.colors.length ? '<br>' + esc(g.colors.join(', ')) : '') + '</div>' +
+        '<span class="zoom" data-gzoom="' + esc(g.id) + '">크게 보기</span></div></div>';
+    }).join('');
+    const slots = [];
+    for (let i = 0; i < CFG.galleryMax; i++) slots.push('<span class="bslot' + (gPick[i] ? ' on' : '') + '">' + (i + 1) + '순위: ' +
+      (gPick[i] ? '<b>' + esc(gPick[i]) + '</b> <button type="button" data-gdel="' + i + '">✕</button>' : '<span class="hint">비어 있음</span>') + '</span>');
+    $('gSlots').innerHTML = slots.join('');
+    $('gSave').disabled = !gPick.length;
+  }
+  $('gTabs').addEventListener('click', e => { const t = e.target.closest('[data-gtab]'); if (t) { gTab = t.dataset.gtab; renderGallery(); } });
+  $('gGrid').addEventListener('click', e => {
+    const z = e.target.closest('[data-gzoom]');
+    if (z) { e.stopPropagation(); return zoomGallery(z.dataset.gzoom); }
+    const c = e.target.closest('[data-gid]'); if (!c) return;
+    const id = c.dataset.gid, i = gPick.indexOf(id);
+    if (i >= 0) gPick.splice(i, 1);
+    else if (gPick.length >= CFG.galleryMax) { toast(CFG.galleryMax + '개까지 고를 수 있어요. 아래에서 하나를 빼고 골라 주세요.', true); return; }
+    else gPick.push(id);
+    renderGallery();
+  });
+  $('gSlots').addEventListener('click', e => { const d = e.target.closest('[data-gdel]'); if (d) { gPick.splice(+d.dataset.gdel, 1); renderGallery(); } });
+  $('gClose').addEventListener('click', () => $('gModal').classList.remove('show'));
+  $('gZoom').addEventListener('click', () => $('gZoom').classList.remove('show'));
+  async function zoomGallery(id) {
+    const g = (gList[gKey] || []).filter(x => x.id === id)[0];
+    $('gZoomImg').src = g && g.thumb || '';
+    $('gZoom').classList.add('show');
+    try {
+      if (!gZoomCache[id]) { const r = await call('getGalleryImage', state.email, gKey, id); gZoomCache[id] = 'data:' + r.mimeType + ';base64,' + r.base64; }
+      if ($('gZoom').classList.contains('show')) $('gZoomImg').src = gZoomCache[id];
+    } catch (e) { /* 썸네일로 대신 보여 줌 */ }
+  }
+  $('gSave').addEventListener('click', async () => {
+    busy(true);
+    try {
+      const r = await call('saveGalleryChoice', state.email, gKey, gPick);
+      state = r.state;
+      $('gModal').classList.remove('show');
+      render();
+      downloadChosen(gKey, r.files);
+      toast('저장했어요. 고른 이미지를 내려받고 있어요.');
+    } catch (e) { toast(errMsg(e), true); } finally { busy(false); }
+  });
+  async function downloadChosen(key, files) {
+    if (!files) files = (stepState(key).chosen || []).map((id, i) => ({ id: id, name: (i + 1) + '순위_' + id }));
+    for (const f of files) {
+      try {
+        const r = await call('getGalleryImage', state.email, key, f.id);
+        saveAs(/\.\w+$/.test(f.name) ? f.name : f.name + r.ext, r.base64, r.mimeType);
+        await new Promise(res => setTimeout(res, 400));
+      } catch (e) { toast(errMsg(e), true); }
+    }
   }
 
   /* 글 파일 읽기: UTF-8 / UTF-16 / 한글 윈도 메모장 기본(ANSI, CP949)을 자동으로 구분한다 */
@@ -384,7 +594,9 @@
   (function init() {
     $('brand').textContent = CFG.brand || '';
     $('brand').hidden = !CFG.brand;
-    $('sub').textContent = STEPS.map(s => s.title).join(' → ') + ' 순서로 진행해요. ' + (CFG.subtitle || '');
+    $('sub').textContent = STEPS.map(s => s.title).join(' → ') + ' 순서로 진행해요. ' + (CFG.subtitle || '') +
+      (CFG.closeText ? ' 이 페이지는 ' + CFG.closeText + '까지 열려 있어요.' : '');
+    if (CFG.previewNote) { const pn = document.createElement('div'); pn.className = 'preview'; pn.textContent = CFG.previewNote; $('sub').appendChild(pn); }
     $('copyTitle').textContent = CFG.itemNoun + ' 내용 복사하기';
     $('email').value = '';
     $('email').focus();
