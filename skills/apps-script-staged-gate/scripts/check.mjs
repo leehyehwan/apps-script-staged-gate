@@ -37,24 +37,54 @@ seen(STEPS.map(s => s.short), 'short');
 seen(STEPS.filter(s => s.upload).map(s => s.sheet), 'sheet');
 STEPS.forEach(s => {
   if (!/^[A-Za-z][\w-]*$/.test(s.key || '')) errors.push(`key "${s.key}"는 영문으로 시작하는 영문·숫자여야 해요.`);
-  if (!s.file) errors.push(`${s.key}: file(배포 파일 이름 앞부분)이 없어요.`);
+  if (s.kind !== 'handoff' && !s.file) errors.push(`${s.key}: file(배포 파일 이름 앞부분)이 없어요.`);
   if (!s.title) errors.push(`${s.key}: title이 없어요.`);
   if (s.sheet && s.sheet.length > 100) errors.push(`${s.key}: 시트 이름이 너무 길어요.`);
   if (/[\[\]*?:\/\\]/.test(s.sheet || '')) errors.push(`${s.key}: 시트 이름에 [ ] * ? : / \\ 를 쓸 수 없어요.`);
 });
 STEPS.forEach((s, i) => {
-  if (i < STEPS.length - 1 && !s.upload) errors.push(`${s.key}: 마지막이 아닌 단계는 upload: true 여야 다음 단계가 열려요.`);
+  if (i < STEPS.length - 1 && !s.upload && s.kind !== 'handoff') errors.push(`${s.key}: 마지막이 아닌 단계는 upload: true 이거나 kind: 'handoff' 여야 다음 단계가 열려요.`);
 });
-const prefixes = STEPS.map(s => String(s.file).toLowerCase());
+
+// 접속 기간
+const A = CONFIG.ACCESS || {};
+const tz = v => !v || /([+-]\d{2}:?\d{2}|Z)$/.test(v);
+['OPEN_AT', 'CLOSE_AT'].forEach(k => {
+  if (A[k] && isNaN(new Date(A[k]).getTime())) errors.push(`ACCESS.${k} 날짜 형식이 틀렸어요: ${A[k]} (예: 2026-01-15T09:00:00+09:00)`);
+  else if (!tz(A[k])) warns.push(`ACCESS.${k}에 시간대(+09:00 등)가 없어요. 서버 시간대로 읽혀 몇 시간 어긋날 수 있어요.`);
+});
+if (A.OPEN_AT && A.CLOSE_AT && new Date(A.OPEN_AT) >= new Date(A.CLOSE_AT)) errors.push('ACCESS.OPEN_AT이 CLOSE_AT보다 늦어요.');
+if (A.OPEN_AT && !A.PREVIEW_KEY) warns.push('ACCESS.OPEN_AT이 있는데 PREVIEW_KEY가 비어 있어요. 열리기 전에는 강사도 화면을 못 봐요.');
+
+// 외부 도구 단계
+const hand = STEPS.filter(s => s.kind === 'handoff');
+const H = CONFIG.HANDOFF || {};
+if (/SECRET/i.test(JSON.stringify(Object.keys(H)))) errors.push('CONFIG.HANDOFF에 비밀키를 넣지 마세요. setupHandoffSecret()으로 스크립트 속성에 만들어요.');
+if (/(secret|비밀키)\s*[:=]\s*['"][^'"\s]{16,}['"]/i.test(src)) errors.push('Code.gs에 비밀키처럼 보이는 값이 있어요. 코드에 비밀키를 쓰지 마세요.');
+hand.forEach(s => {
+  if (!(s.url || H.URL)) errors.push(`${s.key}: 외부 도구 주소가 없어요. CONFIG.HANDOFF.URL 또는 단계의 url을 넣어 주세요.`);
+  else if (!/^https:\/\//.test(s.url || H.URL)) errors.push(`${s.key}: 외부 도구 주소는 https:// 로 시작해야 해요.`);
+  (s.packFrom || []).forEach(k => {
+    const t = STEPS.find(x => x.key === k);
+    if (!t) errors.push(`${s.key}: packFrom의 "${k}" 단계가 없어요.`);
+    else if (!t.upload) errors.push(`${s.key}: packFrom의 "${k}"는 업로드가 없는 단계예요.`);
+    else if (t.no >= s.no) errors.push(`${s.key}: packFrom의 "${k}"가 이 단계보다 뒤에 있어요.`);
+  });
+  if (s.gallery && !(CONFIG.GALLERY && CONFIG.GALLERY.SHEET)) errors.push(`${s.key}: gallery: true인데 CONFIG.GALLERY.SHEET가 없어요.`);
+});
+
+const prefixes = STEPS.filter(s => s.kind !== 'handoff').map(s => String(s.file).toLowerCase());
 prefixes.forEach((p, i) => prefixes.forEach((q, j) => {
-  if (i !== j && q.startsWith(p)) warns.push(`file "${STEPS[i].file}"가 "${STEPS[j].file}"의 앞부분과 같아요. ${STEPS[i].key} 단계에서 다른 파일이 내려갈 수 있어요.`);
+  if (i !== j && q.startsWith(p)) warns.push(`file "${p}"가 "${q}"의 앞부분과 같아요. 다른 파일이 내려갈 수 있어요.`);
 }));
 const mode = CONFIG.UPLOAD && CONFIG.UPLOAD.CHECK;
 if (!['none', 'marker', 'required'].includes(mode)) errors.push(`CONFIG.UPLOAD.CHECK는 none / marker / required 중 하나여야 해요. (지금: ${mode})`);
 if (mode !== 'none') STEPS.filter(s => s.upload && !s.marker).forEach(s => warns.push(`${s.key}: CHECK=${mode}인데 marker가 없어요. 이 단계는 표지 검사를 건너뛰어요.`));
 if (mode === 'required') STEPS.filter(s => s.upload && !s.requiredItems.length).forEach(s => warns.push(`${s.key}: CHECK=required인데 requiredItems가 비어 있어요.`));
 
-console.log(`단계 ${STEPS.length}개: ` + STEPS.map(s => `${s.no}.${s.title}${s.upload ? '' : '(업로드 없음)'}`).join(' → '));
+console.log(`단계 ${STEPS.length}개: ` + STEPS.map(s => `${s.no}.${s.title}${s.kind === 'handoff' ? '(외부 도구)' : s.upload ? '' : '(업로드 없음)'}`).join(' → '));
+if (A.OPEN_AT || A.CLOSE_AT) console.log(`접속 기간: ${A.OPEN_AT || '제한 없음'} ~ ${A.CLOSE_AT || '제한 없음'}${A.PREVIEW_KEY ? ' (미리보기 키 있음)' : ''}`);
+if (hand.length) console.log('외부 도구: ' + hand.map(s => `${s.title} → ${s.url || H.URL || '(주소 없음)'}${s.gallery ? ' + 참고 이미지 고르기' : ''}`).join(', ') + '  ※ 비밀키는 setupHandoffSecret()로 스크립트 속성에');
 console.log(`업로드 검사: ${mode}, 최대 ${CONFIG.UPLOAD.MAX_MB}MB`);
 console.log(`저장 위치: 폴더 ${CONFIG.PARENT_FOLDER_ID || '(없음)'} 아래 'YYYY-MM-DD_${CONFIG.ROOT_FOLDER_NAME}'`);
 warns.forEach(w => console.log('⚠️ ' + w));
